@@ -59,6 +59,7 @@ public sealed partial class MainWindow : Window
         body.Children.Add(scroll);
         Content = new Grid { Children = { body, overlay } }.Res(Panel.BackgroundProperty, "Back");
 
+        settingsButton = Flat("\uE713", () => ShowTab(tab == Tab.Settings ? Tab.Overview : Tab.Settings), "Settings");
         tab = store.HasPassword ? Tab.Overview : Tab.Settings;
         BuildTabs();
         Rebuild();
@@ -87,12 +88,13 @@ public sealed partial class MainWindow : Window
     {
         if (quitting) return;
         var area = SystemParameters.WorkArea;
-        Height = Math.Min(660, area.Height - 24);
+        Height = Math.Min(Height, area.Height - 24);
         Left = area.Left > 0 ? area.Left + 12 : area.Right - Width - 12;
         Top = area.Top > 0 ? area.Top + 12 : area.Bottom - Height - 12;
         dirty = true;
         Tick();
         Show();
+        Fit(onlyGrow: false);
         Activate();
         SetForegroundWindow(new WindowInteropHelper(this).Handle);
     }
@@ -190,6 +192,7 @@ public sealed partial class MainWindow : Window
         RestoreFocus((FrameworkElement)scroll.Content, focus);
         scroll.ScrollToVerticalOffset(offset);
         scroll.UpdateLayout();   // scrolling is queued; apply it before anything reads the offset again
+        Fit(onlyGrow: true);
     }
 
     /// <summary>Focuses a rebuilt control without scrolling to it, which WPF would otherwise do.</summary>
@@ -209,6 +212,7 @@ public sealed partial class MainWindow : Window
         scroll.Content = null;
         Rebuild();
         scroll.ScrollToTop();
+        Fit(onlyGrow: false);
     }
 
     /// <summary>Starts an action from the UI; its result reaches the user through the store.</summary>
@@ -220,7 +224,40 @@ public sealed partial class MainWindow : Window
 
     // ---- Frame ----
 
-    void BuildTabs() => tabs.Content = Segments(Enum.GetValues<Tab>().Select(t => (t.ToString(), t)), tab, ShowTab).Margin(14, 0, 14, 8);
+    bool HasTab(Tab t) => t switch
+    {
+        Tab.Cellular => store.Shows(Section.Cellular),
+        Tab.Devices => store.Shows(Section.Devices),
+        Tab.SMS => store.Shows(Section.Sms),
+        _ => true,
+    };
+
+    /// <summary>With only the overview left there is no tab bar; the footer then has a settings button.</summary>
+    void BuildTabs()
+    {
+        var shown = Enum.GetValues<Tab>().Where(HasTab).ToList();
+        if (!shown.Contains(tab)) tab = Tab.Overview;
+        var bar = shown.Count > 2;
+        tabs.Content = bar ? Segments(shown.Select(t => (t.ToString(), t)), tab, ShowTab).Margin(14, 0, 14, 8) : null;
+        settingsButton.Visibility = bar ? Visibility.Collapsed : Visibility.Visible;
+        settingsButton.Content = Icon(tab == Tab.Settings ? "\uE72B" : "\uE713");
+        settingsButton.Tip(tab == Tab.Settings ? "Back" : "Settings");
+    }
+
+    /// <summary>
+    /// Makes the window as tall as its content, if the screen allows. While a tab is open it only grows, so that
+    /// connections that come and go don't make it jump.
+    /// </summary>
+    void Fit(bool onlyGrow)
+    {
+        if (!IsVisible || SizeToContent != SizeToContent.Manual) return;
+        UpdateLayout();
+        var area = SystemParameters.WorkArea;
+        var wanted = Math.Clamp(Math.Ceiling(ActualHeight - scroll.ViewportHeight + scroll.ExtentHeight), 320, Math.Min(960, area.Height - 24));
+        if (Math.Abs(wanted - Height) < 1 || (onlyGrow && wanted < Height)) return;
+        Height = wanted;
+        if (area.Top <= 0) Top = area.Bottom - Height - 12;
+    }
 
     void BuildHeader()
     {
@@ -250,6 +287,7 @@ public sealed partial class MainWindow : Window
 
     TextBlock? updated;
     Button? rebootButton, refreshButton;
+    readonly Button settingsButton;
 
     void BuildFooter()
     {
@@ -264,7 +302,7 @@ public sealed partial class MainWindow : Window
             footer.Content = new Border
             {
                 BorderThickness = new(0, 1, 0, 0), Padding = new(8, 5, 8, 5),
-                Child = Split(H(4, refreshButton, updated), H(2,
+                Child = Split(H(4, refreshButton, updated), H(2, settingsButton,
                     Flat("\uE774", () => App.OpenUrl(GLClient.BaseUrl(store.Settings.Host)), "Open the Mudi admin page"),
                     rebootButton, Flat("\uE7E8", Quit, "Quit MudiTray"))),
             }.Res(Border.BorderBrushProperty, "Line");

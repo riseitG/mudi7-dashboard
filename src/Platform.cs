@@ -9,6 +9,16 @@ namespace MudiTray;
 
 public enum IconStyle { SignalAndBattery, Signal, BatteryPercent }
 
+/// <summary>Parts of the window that can be switched on and off. Saved by number, so add new ones at the end.</summary>
+public enum Section
+{
+    // Off by default. Cellular, Devices and Sms are whole tabs.
+    Throughput, Battery, Wifi, Cellular, Devices, Sms,
+    // On by default: cards on the overview, then cards on the cellular tab.
+    CellularCard, NetworkCard, SystemCard,
+    Connection, Finder, History, Usage, SpeedTest, Failover, BandLock,
+}
+
 /// <summary>User settings and small bits of state, kept in %APPDATA%\MudiTray\settings.json. Never holds the password.</summary>
 public sealed class Settings
 {
@@ -17,12 +27,24 @@ public sealed class Settings
     public double Interval { get; set; } = 5;
     public IconStyle Icon { get; set; } = IconStyle.SignalAndBattery;
     public string? Band { get; set; }   // the connection whose signal is shown; null for the main one
+    public HashSet<Section> Sections { get; set; } = [];         // switched on; these are off by default
+    public HashSet<Section> HiddenSections { get; set; } = [];   // switched off; these are on by default
     public bool Notify { get; set; } = true;
     public bool NotifyNewDevices { get; set; } = true;
     public bool Hotkey { get; set; } = true;
     public HashSet<string>? KnownMacs { get; set; }   // null until the first device list arrives
     public HashSet<string>? SeenSms { get; set; }     // null until the first inbox arrives
     public List<SpeedResult> SpeedResults { get; set; } = [];
+
+    static bool OnByDefault(Section s) => s >= Section.CellularCard;
+
+    public bool Shows(Section s) => OnByDefault(s) ? !HiddenSections.Contains(s) : Sections.Contains(s);
+
+    public void Show(Section s, bool on)
+    {
+        var set = OnByDefault(s) ? HiddenSections : Sections;
+        if (on != OnByDefault(s)) set.Add(s); else set.Remove(s);
+    }
 
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     static string PathIn(string dir) => Path.Combine(dir, "settings.json");

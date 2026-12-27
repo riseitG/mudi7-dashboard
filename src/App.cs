@@ -108,19 +108,24 @@ public sealed class App : Application
     {
         Theme.LoadStyles();
         Theme.Apply(dark);
-        var w = new MainWindow(RouterStore.Demo()) { SizeToContent = SizeToContent.Height, MaxHeight = 4000, Left = -10000, Top = 0, ShowActivated = false };
+        var demo = RouterStore.Demo();
+        var w = new MainWindow(demo) { SizeToContent = SizeToContent.Height, MaxHeight = 4000, Left = -10000, Top = 0, ShowActivated = false };
         w.Show();
-        foreach (var tab in Enum.GetValues<Tab>())
+        foreach (var tab in Enum.GetValues<Tab>()) { w.ShowTab(tab); Save(tab.ToString()); }
+        demo.Settings.Sections.Clear();
+        w.ShowTab(Tab.Overview);
+        Save("compact");
+        Shutdown();
+
+        void Save(string name)
         {
-            w.ShowTab(tab);
             Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             var root = (FrameworkElement)w.Content;
             var bmp = new RenderTargetBitmap((int)(root.ActualWidth * 2), (int)(root.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
             bmp.Render(root);
             var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(bmp) } };
-            using var f = File.Create(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $"{Path.GetFileNameWithoutExtension(path)}-{tab.ToString().ToLowerInvariant()}.png"));
+            using var f = File.Create(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $"{Path.GetFileNameWithoutExtension(path)}-{name.ToLowerInvariant()}.png"));
             png.Save(f);
         }
-        Shutdown();
     }
 }

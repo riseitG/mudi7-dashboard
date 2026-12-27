@@ -5,7 +5,7 @@ A Windows tray app for the **GL.iNet Mudi 7 (GL-E5800)** 5G travel router. It is
 It talks to the router's local JSON-RPC API (`http://192.168.8.1/rpc`). There is no cloud service and nothing to install on the router. The original was tested against firmware 4.10.4.
 
 <p align="center">
-  <img src="screenshots/mudi-overview.png" width="270" alt="Overview tab">
+  <img src="screenshots/mudi-compact.png" width="270" alt="Default view">
   <img src="screenshots/mudi-dark-cellular.png" width="270" alt="Cellular tab, dark mode">
   <img src="screenshots/mudi-devices.png" width="270" alt="Devices tab">
 </p>
@@ -20,6 +20,8 @@ It talks to the router's local JSON-RPC API (`http://192.168.8.1/rpc`). There is
 Left-click the icon to open the window, right-click for the menu. `MudiTray.exe --demo` shows sample data without a router.
 
 ## Features
+
+The window shows the cellular connection, network and system by default. You can switch every part on or off under **Settings → Show in this window**.
 
 - **Tray icon:** signal bars and battery level, or the battery percentage. The tooltip shows carrier, network type, RSRP, speed and battery.
 - **Overview:** signal values of every radio connection (choose which one is shown large, for example the 5G band), SIM switching, throughput, battery, Wi-Fi switches with join QR codes, AdGuard Home, Tailscale, VPN clients, system status.

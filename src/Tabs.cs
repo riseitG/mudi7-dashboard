@@ -28,7 +28,14 @@ public sealed partial class MainWindow
     UIElement OverviewTab()
     {
         var s = store.Snap;
-        return V(10, CellularCard(s), ThroughputCard(s), s.Battery is null ? null : BatteryCard(s), WifiCard(s), NetworkCard(s), SystemCard(s));
+        var cards = V(10, store.Shows(Section.CellularCard) ? CellularCard(s) : null,
+            store.Shows(Section.Throughput) ? ThroughputCard(s) : null,
+            store.Shows(Section.Battery) && s.Battery != null ? BatteryCard(s) : null,
+            store.Shows(Section.Wifi) ? WifiCard(s) : null,
+            store.Shows(Section.NetworkCard) ? NetworkCard(s) : null,
+            store.Shows(Section.SystemCard) ? SystemCard(s) : null);
+        if (cards.Children.Count == 0) cards.Children.Add(Note("Everything is hidden. Choose what to show under Settings."));
+        return cards;
     }
 
     UIElement CellularCard(Snapshot s)
@@ -101,7 +108,9 @@ public sealed partial class MainWindow
             AutomationProperties.SetName(row, $"Show signal of {c.Band}{(on ? ", selected" : "")}");
             list.Children.Add(new Border { CornerRadius = new(5), Child = row, Margin = new(0, 2, 0, 0) }.Res(Border.BackgroundProperty, on ? "Inset" : "Card"));
         }
-        list.Children.Add(Note("Click a connection to show it above, in the taskbar icon, the signal finder and the history.").Margin(8, 4, 8));
+        list.Children.Add(Note(store.Shows(Section.Cellular)
+            ? "Click a connection to show it above, in the taskbar icon, the signal finder and the history."
+            : "Click a connection to show it above and in the taskbar icon.").Margin(8, 4, 8));
         return list;
     }
 
@@ -241,7 +250,17 @@ public sealed partial class MainWindow
     UIElement CellularTab()
     {
         var s = store.Snap;
-        return V(10, ConnectionCard(s), FinderCard(s), HistoryCard(), UsageCard(s), SpeedCard(), FailoverCard(s), BandCard(s));
+        UIElement? If(Section section, Func<UIElement?> card) => store.Shows(section) ? card() : null;
+        var cards = V(10,
+            If(Section.Connection, () => ConnectionCard(s)),
+            If(Section.Finder, () => FinderCard(s)),
+            If(Section.History, HistoryCard),
+            If(Section.Usage, () => UsageCard(s)),
+            If(Section.SpeedTest, SpeedCard),
+            If(Section.Failover, () => FailoverCard(s)),
+            If(Section.BandLock, () => BandCard(s)));
+        if (cards.Children.Count == 0) cards.Children.Add(Note("Everything is hidden. Choose what to show under Settings."));
+        return cards;
     }
 
     /// <summary>Chooses the connection for the signal finder and the history; the same choice as on the Overview tab.</summary>
@@ -536,6 +555,17 @@ public sealed partial class MainWindow
 
     // ================ Settings ================
 
+    UIElement SectionSwitch(string name, Section section, string? detail = null)
+    {
+        var row = SwitchRow(name, store.Shows(section), v => Do(async () =>
+        {
+            var done = store.ShowSection(section, v);
+            BuildTabs();
+            await done;
+        }));
+        return detail is null ? row : V(0, row, Note(detail));
+    }
+
     string? hostDraft, userDraft;
     string passwordDraft = "";
 
@@ -566,6 +596,27 @@ public sealed partial class MainWindow
                 Split(Text("Password"), password),
                 Btn("Save and connect", Save),
                 Note((store.HasPassword ? "A password is saved; leave the field empty to keep it. " : "Use the password of the Mudi's web admin page. ") + "It is stored in Windows Credential Manager.")),
+            Card("Show in this window", "\uE890",
+                SectionSwitch("Cellular", Section.CellularCard),
+                SectionSwitch("Throughput", Section.Throughput),
+                SectionSwitch("Battery details", Section.Battery),
+                SectionSwitch("Wi-Fi and services", Section.Wifi),
+                SectionSwitch("Network", Section.NetworkCard),
+                SectionSwitch("System", Section.SystemCard),
+                Divider(),
+                store.Shows(Section.Cellular)
+                    ? V(6, SectionSwitch("Cellular tab", Section.Cellular), V(6,
+                        SectionSwitch("Connection", Section.Connection),
+                        SectionSwitch("Signal finder", Section.Finder),
+                        SectionSwitch("Signal history", Section.History),
+                        SectionSwitch("Data usage", Section.Usage),
+                        SectionSwitch("Speed test", Section.SpeedTest),
+                        SectionSwitch("SIM failover", Section.Failover),
+                        SectionSwitch("Band lock", Section.BandLock)).Margin(20))
+                    : SectionSwitch("Cellular tab", Section.Cellular, "Signal finder, history, data usage and caps, speed test, SIM failover, band lock"),
+                SectionSwitch("Devices tab", Section.Devices),
+                SectionSwitch("SMS tab", Section.Sms),
+                Note("Hidden parts are not read from the Mudi. That also turns off data cap alerts (Data usage) and message alerts (SMS tab).")),
             Card("Taskbar icon", "\uE90C",
                 Split(Text("Icon shows"), Combo("Icon shows", [("Signal and battery", IconStyle.SignalAndBattery), ("Signal", IconStyle.Signal), ("Battery %", IconStyle.BatteryPercent)],
                     set.Icon, v => { set.Icon = v; Changed(); IconStyleChanged?.Invoke(); })),

@@ -23,6 +23,35 @@ public sealed class RouterStore
         "tailscale.get_config", "black_white_list.get_config",
     ];
 
+    /// <summary>Calls that only serve certain sections; they are skipped unless all of these are shown.</summary>
+    static readonly Dictionary<string, Section[]> OnlyFor = new()
+    {
+        ["wifi.get_config"] = [Section.Wifi],
+        ["adguardhome.get_config"] = [Section.Wifi],
+        ["tailscale.get_config"] = [Section.Wifi],
+        ["vpn-client.get_status"] = [Section.Wifi],
+        ["modem.get_band_config"] = [Section.Cellular, Section.BandLock],
+        ["modem.get_traffic_config"] = [Section.Cellular, Section.Usage],
+        ["black_white_list.get_config"] = [Section.Devices],
+        ["modem.get_sms_list"] = [Section.Sms],
+    };
+
+    public bool Shows(Section s) => Settings.Shows(s);
+
+    bool Needed(string call) => !OnlyFor.TryGetValue(call, out var sections) || sections.All(Shows);
+
+    public async Task ShowSection(Section s, bool on)
+    {
+        Settings.Show(s, on);
+        if (!demo) foreach (var key in OnlyFor.Keys) if (!Needed(key)) { Raw.Remove(key); lastGood.Remove(key); }
+        if (!on && s == Section.Sms) Settings.SeenSms = null;   // no burst of old messages when it is shown again
+        if (!on && s is Section.Cellular or Section.Finder && FinderActive) SetFinder(false);
+        Settings.Save();
+        Snap = Snapshot.Parse(Raw, Settings.Band);
+        RaiseChanged();
+        if (on) await RefreshNow();
+    }
+
     /// <summary>What a usable answer contains. The modem sometimes answers successfully but without its data.</summary>
     static readonly Dictionary<string, string> Essential = new()
     {
@@ -113,6 +142,7 @@ public sealed class RouterStore
     public static RouterStore Demo()
     {
         var s = new RouterStore(new Settings(), Path.GetTempPath(), "MudiTray-demo") { demo = true, HasPassword = true, Reachable = true, LastUpdate = DateTime.UtcNow };
+        foreach (var section in Enum.GetValues<Section>()) s.Settings.Show(section, true);
         DemoData.Fill(s);
         s.Snap = Snapshot.Parse(s.Raw, s.Settings.Band);
         return s;
@@ -234,6 +264,7 @@ public sealed class RouterStore
         }
 
         var keys = Probes.Concat(SlowProbes.Where(k => full || !Raw.ContainsKey(k)))
+            .Where(Needed)
             .Where(k => k != "system.get_status" && Supported.GetValueOrDefault(k, true))
             .Where(k => !(FinderActive && k.StartsWith("modem."))).ToList();   // the signal finder needs the modem every second
         var bus = Bus;
@@ -257,6 +288,7 @@ public sealed class RouterStore
         var freshSignal = false;
         foreach (var (key, value, error) in results)
         {
+            if (!Needed(key)) continue;   // hidden meanwhile
             if (error is null) { freshSignal |= Accept(key, value) && key == "modem.get_cell_info"; Supported[key] = true; errors.Remove(key); continue; }
             errors[key] = error.Message;
             if (error.IsMethodMissing) { Supported[key] = false; Raw.Remove(key); }
