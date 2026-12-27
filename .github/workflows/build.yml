@@ -1,0 +1,47 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: ./windows/build.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MudiTray-windows
+          path: build/MudiTray.exe
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+        working-directory: macos
+      - run: ./macos/build.sh
+      # A zip keeps the executable bit, which artifacts would lose.
+      - run: ditto -c -k --keepParent build/MudiBar.app MudiBar.zip
+      - name: Render screenshots
+        run: mkdir shots && MUDI_TALL=1 build/MudiBar.app/Contents/MacOS/MudiBar --render "$PWD/shots/mudi.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MudiBar-macos
+          path: MudiBar.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-macos
+          path: shots
+          if-no-files-found: error

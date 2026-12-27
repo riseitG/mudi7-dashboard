@@ -1,53 +1,70 @@
-# MudiTray
+# Mudi 7 dashboard for Windows and macOS
 
-A Windows tray app for the **GL.iNet Mudi 7 (GL-E5800)** 5G travel router. It is a Windows port of the macOS menu bar app [avidan/mudi-bar](https://github.com/avidan/mudi-bar), rewritten in C# and WPF.
+A small app for the **GL.iNet Mudi 7 (GL-E5800)** 5G travel router. It sits in the Windows taskbar or the macOS menu bar and shows signal, battery and status at a glance.
 
-It talks to the router's local JSON-RPC API (`http://192.168.8.1/rpc`). There is no cloud service and nothing to install on the router. The original was tested against firmware 4.10.4.
+It talks to the router's local JSON-RPC API (`http://192.168.8.1/rpc`). There is no cloud service and nothing to install on the router.
+
+| | Windows | macOS |
+|---|---|---|
+| App | MudiTray | MudiBar |
+| Folder | [windows/](windows/) | [macos/](macos/) |
+| Written in | C#, WPF | Swift, SwiftUI |
+| Needs | Windows 10 or 11, [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) | macOS 14 or later |
+| Password stored in | Credential Manager | Keychain |
+| Shortcut | Ctrl+Alt+Shift+M | ⌥⌘M |
 
 <p align="center">
-  <img src="screenshots/mudi-compact.png" width="270" alt="Default view">
-  <img src="screenshots/mudi-dark-cellular.png" width="270" alt="Cellular tab, dark mode">
-  <img src="screenshots/mudi-devices.png" width="270" alt="Devices tab">
+  <img src="windows/screenshots/mudi-compact.png" width="270" alt="Default view">
+  <img src="windows/screenshots/mudi-dark-cellular.png" width="270" alt="Cellular tab, dark mode">
+  <img src="windows/screenshots/mudi-devices.png" width="270" alt="Devices tab">
 </p>
-<p align="center"><sub>Screenshots use the built-in sample data.</sub></p>
-
-## Start
-
-1. Run `build\MudiTray.exe`. It needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
-2. Enter the Mudi's admin password under **Settings** and choose **Save and connect**. The password is stored in Windows Credential Manager.
-3. Windows hides new tray icons behind the **^** arrow. Drag the icon onto the taskbar to keep it visible.
-
-Left-click the icon to open the window, right-click for the menu. `MudiTray.exe --demo` shows sample data without a router.
+<p align="center"><sub>The Windows app with its built-in sample data.</sub></p>
 
 ## Features
 
-The window shows the cellular connection, network and system by default. You can switch every part on or off under **Settings → Show in this window**.
+Both apps have the same features. The window shows the cellular connection, network and system by default. You can switch every part on or off under **Settings → Show in this window**.
 
-- **Tray icon:** signal bars and battery level, or the battery percentage. The tooltip shows carrier, network type, RSRP, speed and battery.
-- **Overview:** signal values of every radio connection (choose which one is shown large, for example the 5G band), SIM switching, throughput, battery, Wi-Fi switches with join QR codes, AdGuard Home, Tailscale, VPN clients, system status.
-- **Cellular:** signal finder with tone, 7-day signal history, data usage and monthly caps, speed test, SIM auto-failover, band lock.
-- **Devices:** live and total data, rename, block and unblock.
-- **SMS:** inbox for both SIMs, copy a verification code, delete.
+- **Overview:** signal values of every radio connection (choose which one is shown large, for example the 5G band), SIM switching, network, system status. Optional: throughput, battery details, Wi-Fi switches with join QR codes, AdGuard Home, Tailscale, VPN clients.
+- **Cellular tab:** signal finder with tone, 7-day signal history, data usage and monthly caps, speed test, SIM auto-failover, band lock.
+- **Devices tab:** live and total data, rename, block and unblock.
+- **SMS tab:** inbox for both SIMs, copy a verification code, delete.
 - **Notifications:** battery, lost internet, SIM failover, data caps, new devices, new messages.
-- **Windows:** light and dark mode, start with Windows, `Ctrl+Alt+Shift+M` opens the window.
 
-## Build
-
-Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+## Windows
 
 ```powershell
-.\build.ps1                 # build\MudiTray.exe
-.\build.ps1 -SelfContained  # also runs on PCs without .NET
+.\windows\build.ps1                 # build\MudiTray.exe, needs the .NET 10 SDK
+.\windows\build.ps1 -SelfContained  # also runs on PCs without .NET
 ```
 
-`MudiTray.exe --render out.png [--dark]` writes one screenshot per tab from the sample data.
+Run `build\MudiTray.exe` and enter the Mudi's admin password in the settings. Windows hides new tray icons behind the **^** arrow; drag the icon onto the taskbar to keep it visible. `MudiTray.exe --demo` shows sample data without a router.
 
-## Files
+## macOS
 
-Settings and the signal history are in `%APPDATA%\MudiTray`. **Settings → Diagnostics** exports the router's raw answers with passwords, keys, SIM numbers and message texts removed.
+```bash
+./macos/build.sh            # build/MudiBar.app, needs Xcode or Swift 5.10+
+./macos/build.sh --install  # also copies it to /Applications and starts it
+```
+
+Open the menu bar icon and enter the Mudi's admin password in the settings.
+
+The app is not notarized. If you downloaded it instead of building it, macOS blocks the first start; allow it under **System Settings → Privacy & Security**.
+
+## Development
+
+GitHub Actions builds both apps on every push and runs the macOS tests. The finished apps are attached to each run.
+
+Both apps can write screenshots from sample data: `MudiTray.exe --render out.png [--dark]` and `MudiBar --render out.png`.
+
+If you change how the router's answers are read, change it in both: `windows/src/Snapshot.cs` and `macos/Sources/MudiBar/RouterStore.swift`.
 
 ## Credits
 
-Based on [MudiBar](https://github.com/avidan/mudi-bar) by Avidan Ross, which lists its own API sources. QR codes by [QRCoder](https://github.com/codebude/QRCoder). Not affiliated with GL.iNet.
+The macOS app is [MudiBar](https://github.com/avidan/mudi-bar) by Avidan Ross with changes; the Windows app is a port of it. The original lists its API sources:
+[kevinherzig/MudiModem](https://github.com/kevinherzig/MudiModem),
+[metril/ha-glinet](https://github.com/metril/ha-glinet),
+[decarvalhoe/glinet-e5800-toolkit](https://github.com/decarvalhoe/glinet-e5800-toolkit),
+[HarvsG/gli4py](https://github.com/HarvsG/gli4py).
+QR codes on Windows by [QRCoder](https://github.com/codebude/QRCoder). Not affiliated with GL.iNet.
 
 MIT. See [LICENSE](LICENSE).
