@@ -61,9 +61,11 @@ static class DemoData
         for (var i = 0; i < 720; i++)
         {
             var sim1 = i is >= 300 and < 340;
-            log.Points.Add(new(now.AddSeconds((i - 720) * 30), sim1 ? 1 : 2, sim1 ? "LTE" : "5G SA", "",
-                (sim1 ? -104 : -90) + Math.Sin(i / 40.0) * 6 + Math.Sin(i / 7.0) * 2, (sim1 ? 6 : 15) + Math.Sin(i / 30.0) * 5,
-                Math.Max(0, 600_000 + Math.Sin(i / 15.0) * 500_000), 80_000));
+            var rsrp = (sim1 ? -104 : -90) + Math.Sin(i / 40.0) * 6 + Math.Sin(i / 7.0) * 2;
+            var sinr = (sim1 ? 6 : 15) + Math.Sin(i / 30.0) * 5;
+            var cells = sim1 ? "" : FormattableString.Invariant($"n41:{rsrp:0}:{sinr:0}|n25:{rsrp - 6 + Math.Sin(i / 12.0) * 2:0}:{sinr - 5:0}");
+            log.Points.Add(new(now.AddSeconds((i - 720) * 30), sim1 ? 1 : 2, sim1 ? "LTE" : "5G SA", sim1 ? "B4" : "n41+n25", rsrp, sinr,
+                Math.Max(0, 600_000 + Math.Sin(i / 15.0) * 500_000), 80_000, cells));
         }
         s.SetDemoLog(log);
         s.Settings.SpeedResults =

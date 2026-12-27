@@ -241,7 +241,28 @@ public sealed partial class MainWindow
     UIElement CellularTab()
     {
         var s = store.Snap;
-        return V(10, FinderCard(s), HistoryCard(), UsageCard(s), SpeedCard(), FailoverCard(s), BandCard(s));
+        return V(10, ConnectionCard(s), FinderCard(s), HistoryCard(), UsageCard(s), SpeedCard(), FailoverCard(s), BandCard(s));
+    }
+
+    /// <summary>Chooses the connection for the signal finder and the history; the same choice as on the Overview tab.</summary>
+    UIElement? ConnectionCard(Snapshot s)
+    {
+        var main = s.Cells.FirstOrDefault()?.Band;
+        var cutoff = DateTime.UtcNow.AddHours(-hours);
+        // Connections come and go, so those in the visible history can be chosen too.
+        var logged = store.Log.Points.Where(p => p.T > cutoff && p.Cells != "").Select(p => p.Cells).Distinct()
+            .SelectMany(c => c.Split('|')).Select(c => c.Split(':')[0]);
+        var others = s.Cells.Skip(1).Select(c => c.Band).Concat(logged).Append(store.Settings.Band ?? "")
+            .Where(b => b != "" && (b != main || b == store.Settings.Band)).Distinct().ToList();
+        if (others.Count == 0) return null;
+
+        List<(string, string)> options = [(main is null ? "Main" : $"Main ({main})", ""), .. others.Select(b => (b, b))];
+        var current = store.Settings.Band ?? "";
+        void Pick(string b) => store.ShowBand(b == "" ? null : b);
+        var missing = store.Settings.Band is { } wanted && s.Cells.All(c => c.Band != wanted);
+        return Card("Connection", "\uEC05",
+            options.Count <= 5 ? Segments(options, current, Pick) : Combo("Connection", options, current, Pick),
+            Note(missing ? $"{store.Settings.Band} is not connected right now." : "Used for the signal finder and the signal history.", missing ? "Warn" : "Text2"));
     }
 
     UIElement FinderCard(Snapshot s)
@@ -276,6 +297,8 @@ public sealed partial class MainWindow
             ? [new("Down", "Series1", points.Select(p => (Secs(p.T), p.Down * 8 / 1e6)).ToList(), Fill: true)]
             : points.GroupBy(p => p.Slot).OrderBy(g => g.Key).Select(g => new Series($"SIM {g.Key}", g.Key == 2 ? "Series2" : "Series1",
                 g.Select(p => (p.T, V: metric == "SINR" ? p.Signal(band).Sinr : p.Signal(band).Rsrp)).Where(p => p.V != null).Select(p => (Secs(p.T), p.V!.Value)).ToList())).ToList();
+        if (data.Sum(d => d.Points.Count) < 2)
+            return Card("Signal history", "\uE81C", pickers, Note($"No {metric} history for {band ?? "the main connection"} in this period yet. It fills up while MudiTray runs."));
         var unit = metric switch { "Speed" => "Mbps", "SINR" => "dB", _ => "dBm" };
         var switches = points.Zip(points.Skip(1)).Count(p => p.First.Slot != p.Second.Slot);
         var rsrp = points.Select(p => p.Signal(band).Rsrp).OfType<double>().ToList();
