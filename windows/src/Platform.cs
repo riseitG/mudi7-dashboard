@@ -32,6 +32,8 @@ public sealed class Settings
     public bool Notify { get; set; } = true;
     public bool NotifyNewDevices { get; set; } = true;
     public bool Hotkey { get; set; } = true;
+    public int? WindowX { get; set; }   // where the user dragged the window, in pixels; null for above the taskbar
+    public int? WindowY { get; set; }
     public HashSet<string>? KnownMacs { get; set; }   // null until the first device list arrives
     public HashSet<string>? SeenSms { get; set; }     // null until the first inbox arrives
     public List<SpeedResult> SpeedResults { get; set; } = [];

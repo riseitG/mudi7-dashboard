@@ -14,7 +14,8 @@ namespace MudiTray;
 public enum Tab { Overview, Cellular, Devices, SMS, Settings }
 
 /// <summary>
-/// The flyout above the taskbar. A tab is rebuilt from the store whenever something changes, but never
+/// The window. It opens above the taskbar until the user drags it elsewhere by its header, and stays open until
+/// it is closed. A tab is rebuilt from the store whenever something changes, but never
 /// while the user is typing, clicking or has a menu open; the change then waits for the next tick.
 /// </summary>
 public sealed partial class MainWindow : Window
@@ -27,7 +28,7 @@ public sealed partial class MainWindow : Window
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     Tab tab = Tab.Overview;
     bool dirty = true, quitting;
-    DateTime hiddenAt, messageSince;
+    DateTime messageSince;
     string? shownMessage;
     TaskCompletionSource<bool>? question;
 
@@ -48,11 +49,16 @@ public sealed partial class MainWindow : Window
         UseLayoutRounding = true;
         this.Res(BackgroundProperty, "Back").Res(ForegroundProperty, "Text");
 
-        DockPanel.SetDock(header, Dock.Top);
+        var close = Flat("\uE711", Hide, "Close (MudiTray keeps running in the taskbar)").Margin(0, 0, 8);
+        DockPanel.SetDock(close, Dock.Right);
+        // The background makes the empty parts of the header react to the mouse, too.
+        var titleBar = new DockPanel { Background = Brushes.Transparent, Children = { close, header } };
+        titleBar.MouseLeftButtonDown += (_, _) => Drag();
+        DockPanel.SetDock(titleBar, Dock.Top);
         DockPanel.SetDock(tabs, Dock.Top);
         DockPanel.SetDock(footer, Dock.Bottom);
         DockPanel.SetDock(banner, Dock.Bottom);
-        body.Children.Add(header);
+        body.Children.Add(titleBar);
         body.Children.Add(tabs);
         body.Children.Add(footer);
         body.Children.Add(banner);
@@ -66,7 +72,6 @@ public sealed partial class MainWindow : Window
         store.Changed += () => { dirty = true; if (IsVisible) Tick(); };
         timer.Tick += (_, _) => Tick();
         IsVisibleChanged += (_, _) => timer.IsEnabled = IsVisible;
-        Deactivated += (_, _) => { if (IsVisible) { hiddenAt = DateTime.UtcNow; Hide(); } };
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Escape || Mouse.Captured != null) return;
@@ -79,29 +84,65 @@ public sealed partial class MainWindow : Window
 
     public void Toggle()
     {
-        // Clicking the tray icon first deactivates, and so hides, an open flyout.
-        if (!IsVisible && (DateTime.UtcNow - hiddenAt).TotalMilliseconds < 300) return;
         if (IsVisible) Hide(); else Open();
     }
 
     public void Open()
     {
         if (quitting) return;
-        var area = SystemParameters.WorkArea;
-        Height = Math.Min(Height, area.Height - 24);
-        Left = area.Left > 0 ? area.Left + 12 : area.Right - Width - 12;
-        Top = area.Top > 0 ? area.Top + 12 : area.Bottom - Height - 12;
+        var h = new WindowInteropHelper(this).EnsureHandle();
+        if (store.Settings is { WindowX: { } x, WindowY: { } y })
+        {
+            if (!IsVisible) SetWindowPos(h, 0, x, y, 0, 0, 0x15);   // keep size, z-order and focus
+        }
+        else
+        {
+            var area = SystemParameters.WorkArea;
+            Height = Math.Min(Height, area.Height - 24);
+            Left = area.Left > 0 ? area.Left + 12 : area.Right - Width - 12;
+            Top = area.Top > 0 ? area.Top + 12 : area.Bottom - Height - 12;
+        }
         dirty = true;
         Tick();
         Show();
         Fit(onlyGrow: false);
+        KeepOnScreen();
         Activate();
-        SetForegroundWindow(new WindowInteropHelper(this).Handle);
+        SetForegroundWindow(h);
+    }
+
+    bool Moved => store.Settings.WindowX != null;
+
+    /// <summary>Moves the window with the mouse and remembers where it was dropped.</summary>
+    void Drag()
+    {
+        var (left, top) = (Left, Top);
+        DragMove();   // returns when the button is released
+        if ((left, top) == (Left, Top) || !GetWindowRect(new WindowInteropHelper(this).Handle, out var r)) return;
+        // In pixels, because WPF's units depend on the scaling of the monitor the window is on.
+        (store.Settings.WindowX, store.Settings.WindowY) = (r.Left, r.Top);
+        store.Settings.Save();
+    }
+
+    /// <summary>The work area of the monitor the window is on, or of the nearest one.</summary>
+    Rect ScreenArea()
+    {
+        var a = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return new(a.X / dpi.DpiScaleX, a.Y / dpi.DpiScaleY, a.Width / dpi.DpiScaleX, a.Height / dpi.DpiScaleY);
+    }
+
+    /// <summary>Brings the window back if its monitor is gone or has become smaller.</summary>
+    void KeepOnScreen()
+    {
+        var area = ScreenArea();
+        Left = Math.Max(area.Left, Math.Min(Left, area.Right - ActualWidth));
+        Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - ActualHeight));
     }
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        // Alt+F4 only closes the flyout; Quit ends the app.
+        // Alt+F4 only closes the window; Quit ends the app.
         if (!quitting && Application.Current?.Dispatcher.HasShutdownStarted == false && IsVisible && Left > -5000) { e.Cancel = true; Hide(); }
         base.OnClosing(e);
     }
@@ -141,6 +182,9 @@ public sealed partial class MainWindow : Window
     }
 
     [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int height, uint flags);
+    [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out PixelRect r);
+    struct PixelRect { public int Left, Top, Right, Bottom; }
     [DllImport("user32")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
     [DllImport("user32")] static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("user32")] static extern nint GetWindowLongPtrW(IntPtr h, int index);
@@ -252,11 +296,13 @@ public sealed partial class MainWindow : Window
     {
         if (!IsVisible || SizeToContent != SizeToContent.Manual) return;
         UpdateLayout();
-        var area = SystemParameters.WorkArea;
+        var area = ScreenArea();
         var wanted = Math.Clamp(Math.Ceiling(ActualHeight - scroll.ViewportHeight + scroll.ExtentHeight), 320, Math.Min(960, area.Height - 24));
         if (Math.Abs(wanted - Height) < 1 || (onlyGrow && wanted < Height)) return;
         Height = wanted;
-        if (area.Top <= 0) Top = area.Bottom - Height - 12;
+        // Above the taskbar it grows upwards; once moved, its top stays put unless the bottom would leave the screen.
+        if (Moved) Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
+        else if (area.Top <= 0) Top = area.Bottom - Height - 12;
     }
 
     void BuildHeader()
@@ -315,7 +361,7 @@ public sealed partial class MainWindow : Window
 
     // ---- Confirmation ----
 
-    /// <summary>Asks inside the flyout: a separate dialog would take the focus and close it.</summary>
+    /// <summary>Asks inside the window instead of in a separate dialog.</summary>
     Task<bool> Ask(string title, string text, string ok)
     {
         Answer(false);

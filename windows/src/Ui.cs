@@ -8,7 +8,7 @@ using System.Windows.Shapes;
 
 namespace MudiTray;
 
-/// <summary>Small building blocks for the flyout.</summary>
+/// <summary>Small building blocks for the window.</summary>
 static class Ui
 {
     public static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
