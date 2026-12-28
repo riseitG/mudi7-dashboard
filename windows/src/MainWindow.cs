@@ -32,7 +32,7 @@ public sealed partial class MainWindow : Window
     string? shownMessage;
     TaskCompletionSource<bool>? question;
 
-    public event Action? QuitRequested, IconStyleChanged;
+    public event Action? QuitRequested, IconStyleChanged, WebsiteRequested;
 
     public MainWindow(RouterStore store)
     {
@@ -349,7 +349,7 @@ public sealed partial class MainWindow : Window
             {
                 BorderThickness = new(0, 1, 0, 0), Padding = new(8, 5, 8, 5),
                 Child = Split(H(4, refreshButton, updated), H(2, settingsButton,
-                    Flat("\uE774", () => App.OpenUrl(GLClient.BaseUrl(store.Settings.Host)), "Open the Mudi admin page"),
+                    Flat("\uE774", () => WebsiteRequested?.Invoke(), "Open the Mudi admin page"),
                     rebootButton, Flat("\uE7E8", Quit, "Quit MudiTray"))),
             }.Res(Border.BorderBrushProperty, "Line");
         }

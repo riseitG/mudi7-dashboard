@@ -157,6 +157,12 @@ public sealed class RouterStore
         return new(Settings.Host, Settings.Username, pw);
     }
 
+    /// <summary>False without a password, and for a while after the router rejected it.</summary>
+    public bool CanSignIn => !demo && HasPassword && DateTime.UtcNow >= noLoginBefore;
+
+    /// <summary>A session for the admin page, separate from the app's own so that logging out there doesn't end this one.</summary>
+    public async Task<string?> NewWebsiteSession() => CanSignIn ? await NewClient().NewSession() : null;
+
     void RaiseChanged() => Changed?.Invoke();
 
     public void Say(string text, bool failed = false) { Message = (text, failed); RaiseChanged(); }

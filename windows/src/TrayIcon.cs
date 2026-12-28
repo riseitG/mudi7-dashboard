@@ -15,13 +15,13 @@ public sealed class TrayIcon : IDisposable
 
     public event Action? Clicked;
 
-    public TrayIcon(RouterStore store, Action open, Action quit)
+    public TrayIcon(RouterStore store, Action open, Action website, Action quit)
     {
         this.store = store;
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(new Forms.ToolStripMenuItem("Open MudiTray", null, (_, _) => open()) { Font = new Font(menu.Font, FontStyle.Bold) });
         menu.Items.Add("Refresh now", null, async (_, _) => await store.RefreshNow());
-        menu.Items.Add("Open Mudi admin page", null, (_, _) => App.OpenUrl(GLClient.BaseUrl(store.Settings.Host)));
+        menu.Items.Add("Open Mudi admin page", null, (_, _) => website());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => quit());
         icon.ContextMenuStrip = menu;

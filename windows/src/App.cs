@@ -43,6 +43,7 @@ public sealed class App : Application
     RouterStore store = null!;
     MainWindow window = null!;
     TrayIcon tray = null!;
+    WebsiteWindow? website;
     readonly CancellationTokenSource stop = new();
 
     App()
@@ -73,11 +74,12 @@ public sealed class App : Application
         Theme.Apply();
         store = demo ? RouterStore.Demo() : new RouterStore(Settings.Load(DataDir), DataDir, "MudiTray");
         window = new MainWindow(store);
-        tray = new TrayIcon(store, window.Open, Quit);
+        tray = new TrayIcon(store, window.Open, OpenWebsite, Quit);
         tray.Clicked += window.Toggle;
         store.Changed += tray.Update;
         store.Notification += tray.Notify;
         window.QuitRequested += Quit;
+        window.WebsiteRequested += OpenWebsite;
         window.IconStyleChanged += tray.Update;
 
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
@@ -86,6 +88,20 @@ public sealed class App : Application
 
         _ = store.Run(stop.Token);
         if (!background || !store.HasPassword) window.Open();
+    }
+
+    void OpenWebsite()
+    {
+        if (website is { IsCurrent: false }) website.Close();
+        if (website is null)
+        {
+            var w = website = new WebsiteWindow(store);
+            w.Closed += (_, _) => { if (website == w) website = null; };
+            w.Show();
+        }
+        if (website is null) return;
+        if (website.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(website);
+        website.Activate();
     }
 
     void OnPreferenceChanged(object s, UserPreferenceChangedEventArgs e)

@@ -127,6 +127,9 @@ public sealed class GLClient
         finally { loginLock.Release(); }
     }
 
+    /// <summary>Logs in and returns the session id, for use outside this client.</summary>
+    public Task<string> NewSession() => Session(sid);
+
     /// <summary>Authenticated call; logs in (again) on demand.</summary>
     public async Task<JsonNode?> Call(string module, string function, JsonObject? args = null, double timeout = 6)
     {

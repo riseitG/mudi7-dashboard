@@ -37,7 +37,7 @@ Both apps have the same features. The window shows the cellular connection, netw
 .\windows\build.ps1 -SelfContained  # also runs on PCs without .NET
 ```
 
-Run `build\MudiTray.exe` and enter the Mudi's admin password in the settings. Windows hides new tray icons behind the **^** arrow; drag the icon onto the taskbar to keep it visible. Clicking the icon opens and closes the window; it stays open while you work elsewhere, and you can move it by its header. `MudiTray.exe --demo` shows sample data without a router.
+Run `build\MudiTray.exe` and enter the Mudi's admin password in the settings. Windows hides new tray icons behind the **^** arrow; drag the icon onto the taskbar to keep it visible. Clicking the icon opens and closes the window; it stays open while you work elsewhere, and you can move it by its header. The globe button opens the router's full admin page in a window of its own, already signed in (on Windows 10 this may need the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/)). `MudiTray.exe --demo` shows sample data without a router.
 
 ## macOS
 
