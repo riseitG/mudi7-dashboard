@@ -3,3 +3,6 @@ bin/
 obj/
 .vs/
 *.user
+.gradle/
+local.properties
+*.p12
