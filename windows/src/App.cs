@@ -1,11 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace MudiTray;
@@ -20,30 +18,22 @@ public sealed class App : Application
         // The UI is in English, and the router speaks JSON: no localized number formats.
         CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 
-        var render = Array.IndexOf(args, "--render");
-        if (render >= 0 && render + 1 < args.Length)
-        {
-            var app = new App();
-            app.Startup += (_, _) => app.Render(args[render + 1], args.Contains("--dark"));
-            return app.Run();
-        }
-
-        var demo = args.Contains("--demo");
-        // One instance per user; a second start just opens the first one's window.
-        var name = @"Local\MudiTray" + (demo ? "-demo" : "");
+        // One instance per user; a second start just opens the admin page.
+        var name = @"Local\MudiTray";
         using var mutex = new Mutex(true, name, out var first);
         using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-open");
         if (!first) { wake.Set(); return 0; }
 
         var main = new App();
-        main.Startup += (_, _) => main.Start(demo, args.Contains("--background"), wake);
+        main.Startup += (_, _) => main.Start(args.Contains("--background"), wake);
         return main.Run();
     }
 
     RouterStore store = null!;
-    MainWindow window = null!;
     TrayIcon tray = null!;
     WebsiteWindow? website;
+    SettingsWindow? settings;
+    HwndSource? hotkeys;
     readonly CancellationTokenSource stop = new();
 
     App()
@@ -68,26 +58,22 @@ public sealed class App : Application
         catch (System.ComponentModel.Win32Exception e) { LogError(e); }
     }
 
-    void Start(bool demo, bool background, EventWaitHandle wake)
+    void Start(bool background, EventWaitHandle wake)
     {
         Theme.LoadStyles();
         Theme.Apply();
-        store = demo ? RouterStore.Demo() : new RouterStore(Settings.Load(DataDir), DataDir, "MudiTray");
-        window = new MainWindow(store);
-        tray = new TrayIcon(store, window.Open, OpenWebsite, Quit);
-        tray.Clicked += window.Toggle;
+        store = new RouterStore(Settings.Load(DataDir), "MudiTray");
+        tray = new TrayIcon(store, OpenWebsite, OpenSettings, Quit);
         store.Changed += tray.Update;
         store.Notification += tray.Notify;
-        window.QuitRequested += Quit;
-        window.WebsiteRequested += OpenWebsite;
-        window.IconStyleChanged += tray.Update;
 
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
-        ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => Dispatcher.BeginInvoke(window.Open), null, -1, false);
-        window.RegisterHotkey();
+        ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => Dispatcher.BeginInvoke(OpenWebsite), null, -1, false);
+        RegisterHotkey();
 
         _ = store.Run(stop.Token);
-        if (!background || !store.HasPassword) window.Open();
+        if (!store.HasPassword) OpenSettings();
+        else if (!background) OpenWebsite();
     }
 
     void OpenWebsite()
@@ -104,44 +90,50 @@ public sealed class App : Application
         website.Activate();
     }
 
+    void OpenSettings()
+    {
+        if (settings is null)
+        {
+            settings = new SettingsWindow(store);
+            settings.Closed += (_, _) => settings = null;
+            settings.Connected += OpenWebsite;
+            settings.IconChanged += tray.Update;
+            settings.HotkeyChanged += RegisterHotkey;
+            settings.Show();
+        }
+        if (settings.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(settings);
+        settings.Activate();
+    }
+
+    /// <summary>Ctrl+Alt+Shift+M. Plain Ctrl+Alt+M would swallow AltGr+M, which types "µ" on German keyboards.</summary>
+    void RegisterHotkey()
+    {
+        hotkeys?.Dispose();
+        hotkeys = null;
+        if (!store.Settings.Hotkey) return;
+        hotkeys = new HwndSource(new HwndSourceParameters("MudiTray hotkey") { ParentWindow = -3 });   // message-only window
+        hotkeys.AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool handled) =>
+        {
+            if (msg == 0x0312) { OpenWebsite(); handled = true; }
+            return IntPtr.Zero;
+        });
+        if (!RegisterHotKey(hotkeys.Handle, 1, 0x4007, 0x4D)) tray.Notify("Shortcut not available", "Ctrl+Alt+Shift+M is already used by another program.");
+    }
+
+    [DllImport("user32")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
+
     void OnPreferenceChanged(object s, UserPreferenceChangedEventArgs e)
     {
         if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
-            Dispatcher.BeginInvoke(() => { Theme.Apply(); window.ThemeChanged(); tray.Update(); });
+            Dispatcher.BeginInvoke(() => { Theme.Apply(); tray.Update(); });
     }
 
     void Quit()
     {
         stop.Cancel();
         SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
-        store.SetFinder(false);
+        hotkeys?.Dispose();
         tray.Dispose();   // otherwise a dead icon stays until the mouse passes over it
         Shutdown();
-    }
-
-    /// <summary>Writes each tab, filled with sample data, to a PNG file. Used for the screenshots in the README.</summary>
-    void Render(string path, bool dark)
-    {
-        Theme.LoadStyles();
-        Theme.Apply(dark);
-        var demo = RouterStore.Demo();
-        var w = new MainWindow(demo) { SizeToContent = SizeToContent.Height, MaxHeight = 4000, Left = -10000, Top = 0, ShowActivated = false };
-        w.Show();
-        foreach (var tab in Enum.GetValues<Tab>()) { w.ShowTab(tab); Save(tab.ToString()); }
-        demo.Settings.Sections.Clear();
-        w.ShowTab(Tab.Overview);
-        Save("compact");
-        Shutdown();
-
-        void Save(string name)
-        {
-            Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-            var root = (FrameworkElement)w.Content;
-            var bmp = new RenderTargetBitmap((int)(root.ActualWidth * 2), (int)(root.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
-            bmp.Render(root);
-            var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(bmp) } };
-            using var f = File.Create(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $"{Path.GetFileNameWithoutExtension(path)}-{name.ToLowerInvariant()}.png"));
-            png.Save(f);
-        }
     }
 }

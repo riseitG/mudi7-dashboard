@@ -23,27 +23,3 @@ jobs:
           name: MudiTray-windows
           path: build/MudiTray.exe
           if-no-files-found: error
-
-  macos:
-    # Off for now, because a missing macOS runner on GitHub fails the whole build. Still runs when started by hand.
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - run: swift test
-        working-directory: macos
-      - run: ./macos/build.sh
-      # A zip keeps the executable bit, which artifacts would lose.
-      - run: ditto -c -k --keepParent build/MudiBar.app MudiBar.zip
-      - name: Render screenshots
-        run: mkdir shots && MUDI_TALL=1 build/MudiBar.app/Contents/MacOS/MudiBar --render "$PWD/shots/mudi.png"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MudiBar-macos
-          path: MudiBar.zip
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screenshots-macos
-          path: shots
-          if-no-files-found: error

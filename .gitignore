@@ -1,14 +1,5 @@
-# Both apps are built into build/
 build/
-
-# Windows
 bin/
 obj/
 .vs/
 *.user
-
-# macOS
-.build/
-.swiftpm/
-.DS_Store
-xcuserdata/

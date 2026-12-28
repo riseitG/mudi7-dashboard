@@ -16,9 +16,9 @@ public static class Theme
     /// <summary>The taskbar has its own light/dark setting, separate from apps.</summary>
     public static bool TaskbarDark => !UsesLight("SystemUsesLightTheme");
 
-    public static void Apply(bool? forceDark = null)
+    public static void Apply()
     {
-        Dark = forceDark ?? !UsesLight("AppsUseLightTheme");
+        Dark = !UsesLight("AppsUseLightTheme");
         var app = Application.Current;
         app.ThemeMode = Dark ? ThemeMode.Dark : ThemeMode.Light;
 
@@ -30,19 +30,12 @@ public static class Theme
         }
         Set("Back", "#F3F3F3", "#202020");
         Set("Card", "#FFFFFF", "#2B2B2B");
-        Set("Inset", "#F5F5F5", "#343434");
         Set("Line", "#E2E2E2", "#3D3D3D");
-        Set("Hover", "#14000000", "#18FFFFFF");
-        Set("Track", "#D6D6D6", "#4A4A4A");
         Set("Text", "#191919", "#EFEFEF");
         Set("Text2", "#5F5F5F", "#A8A8A8");
         Set("Good", "#0A7D1C", "#53C556");
-        Set("Warn", "#A65300", "#FBB315");
         Set("Bad", "#C42B2B", "#FF7B78");
-        Set("Series1", "#257DE0", "#338CED");
-        Set("Series2", "#F47230", "#E76624");
         Set("OnAccent", "#FFFFFF", "#000000");
-        Set("Shade", "#66000000", "#99000000");
         var accent = new SolidColorBrush(Dark ? SystemColors.AccentColorLight2 : SystemColors.AccentColorDark1);
         accent.Freeze();
         app.Resources["M.Accent"] = accent;
@@ -76,54 +69,6 @@ public static class Theme
               <Setter TargetName="K" Property="Fill" Value="{DynamicResource M.OnAccent}"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="T" Property="Opacity" Value="0.4"/></Trigger>
-            {{Focus}}
-          </ControlTemplate.Triggers>
-        </ControlTemplate></Setter.Value></Setter>
-      </Style>
-      <Style x:Key="S.Segment" TargetType="RadioButton">
-        <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="Foreground" Value="{DynamicResource M.Text2}"/>
-        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-          <Border x:Name="F" BorderThickness="1" BorderBrush="Transparent" CornerRadius="5" Padding="6,4" Background="Transparent">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Border>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="F" Property="Background" Value="{DynamicResource M.Hover}"/></Trigger>
-            <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="F" Property="Background" Value="{DynamicResource M.Accent}"/>
-              <Setter Property="Foreground" Value="{DynamicResource M.OnAccent}"/>
-            </Trigger>
-            {{Focus}}
-          </ControlTemplate.Triggers>
-        </ControlTemplate></Setter.Value></Setter>
-      </Style>
-      <Style x:Key="S.Flat" TargetType="Button">
-        <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="Foreground" Value="{DynamicResource M.Text2}"/><Setter Property="Padding" Value="6"/>
-        <Setter Property="HorizontalContentAlignment" Value="Center"/>
-        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-          <Border x:Name="F" BorderThickness="1" BorderBrush="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}" Background="Transparent">
-            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
-          </Border>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="F" Property="Background" Value="{DynamicResource M.Hover}"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="F" Property="Opacity" Value="0.4"/></Trigger>
-            {{Focus}}
-          </ControlTemplate.Triggers>
-        </ControlTemplate></Setter.Value></Setter>
-      </Style>
-      <Style x:Key="S.Chip" TargetType="CheckBox">
-        <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="Foreground" Value="{DynamicResource M.Text}"/><Setter Property="Margin" Value="0,0,4,4"/>
-        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
-          <Border x:Name="F" BorderThickness="1" BorderBrush="Transparent" CornerRadius="10" Padding="8,2" Background="{DynamicResource M.Inset}">
-            <ContentPresenter HorizontalAlignment="Center"/>
-          </Border>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="F" Property="Background" Value="{DynamicResource M.Accent}"/>
-              <Setter Property="Foreground" Value="{DynamicResource M.OnAccent}"/>
-            </Trigger>
             {{Focus}}
           </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>

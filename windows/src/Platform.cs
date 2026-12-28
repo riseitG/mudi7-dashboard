@@ -9,16 +9,6 @@ namespace MudiTray;
 
 public enum IconStyle { SignalAndBattery, Signal, BatteryPercent }
 
-/// <summary>Parts of the window that can be switched on and off. Saved by number, so add new ones at the end.</summary>
-public enum Section
-{
-    // Off by default. Cellular, Devices and Sms are whole tabs.
-    Throughput, Battery, Wifi, Cellular, Devices, Sms,
-    // On by default: cards on the overview, then cards on the cellular tab.
-    CellularCard, NetworkCard, SystemCard,
-    Connection, Finder, History, Usage, SpeedTest, Failover, BandLock,
-}
-
 /// <summary>User settings and small bits of state, kept in %APPDATA%\MudiTray\settings.json. Never holds the password.</summary>
 public sealed class Settings
 {
@@ -27,27 +17,11 @@ public sealed class Settings
     public double Interval { get; set; } = 5;
     public IconStyle Icon { get; set; } = IconStyle.SignalAndBattery;
     public string? Band { get; set; }   // the connection whose signal is shown; null for the main one
-    public HashSet<Section> Sections { get; set; } = [];         // switched on; these are off by default
-    public HashSet<Section> HiddenSections { get; set; } = [];   // switched off; these are on by default
     public bool Notify { get; set; } = true;
     public bool NotifyNewDevices { get; set; } = true;
     public bool Hotkey { get; set; } = true;
-    public int? WindowX { get; set; }   // where the user dragged the window, in pixels; null for above the taskbar
-    public int? WindowY { get; set; }
     public int[]? WebsiteWindow { get; set; }   // left, top, right, bottom, and 1 if maximized
     public HashSet<string>? KnownMacs { get; set; }   // null until the first device list arrives
-    public HashSet<string>? SeenSms { get; set; }     // null until the first inbox arrives
-    public List<SpeedResult> SpeedResults { get; set; } = [];
-
-    static bool OnByDefault(Section s) => s >= Section.CellularCard;
-
-    public bool Shows(Section s) => OnByDefault(s) ? !HiddenSections.Contains(s) : Sections.Contains(s);
-
-    public void Show(Section s, bool on)
-    {
-        var set = OnByDefault(s) ? HiddenSections : Sections;
-        if (on != OnByDefault(s)) set.Add(s); else set.Remove(s);
-    }
 
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     static string PathIn(string dir) => Path.Combine(dir, "settings.json");
@@ -65,7 +39,7 @@ public sealed class Settings
 
     public void Save()
     {
-        if (dir is null) return;   // sample-data mode
+        if (dir is null) return;
         try
         {
             Directory.CreateDirectory(dir);
@@ -149,56 +123,5 @@ public static class Autostart
             if (value) k.SetValue("MudiTray", $"\"{Environment.ProcessPath}\" --background");
             else k.DeleteValue("MudiTray", throwOnMissingValue: false);
         }
-    }
-}
-
-/// <summary>Short beeps whose pitch rises with signal quality.</summary>
-public sealed class SignalTone
-{
-    volatile int frequency = 600;
-    CancellationTokenSource? cts;
-
-    public void Set(double? rsrp)
-    {
-        if (rsrp is { } r) frequency = (int)(300 + Math.Clamp((r + 125) / 50, 0, 1) * 1100);   // -125 dBm … -75 dBm
-    }
-
-    public void Start()
-    {
-        if (cts != null) return;
-        cts = new();
-        var token = cts.Token;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                while (!token.IsCancellationRequested)
-                {
-                    using var player = new System.Media.SoundPlayer(Beep(frequency));
-                    player.PlaySync();
-                    await Task.Delay(360, token);
-                }
-            }
-            catch (Exception) { /* cancelled, or no audio device: the finder works without sound */ }
-        });
-    }
-
-    public void Stop() { cts?.Cancel(); cts = null; }
-
-    static MemoryStream Beep(int hz)
-    {
-        const int rate = 44100, n = rate * 9 / 100, fade = 200;
-        var ms = new MemoryStream();
-        var w = new BinaryWriter(ms);
-        w.Write("RIFF"u8); w.Write(36 + n * 2); w.Write("WAVEfmt "u8);
-        w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
-        w.Write("data"u8); w.Write(n * 2);
-        for (var i = 0; i < n; i++)
-        {
-            var envelope = Math.Min(1, Math.Min(i, n - i) / (double)fade);   // avoids clicks
-            w.Write((short)(Math.Sin(2 * Math.PI * hz * i / rate) * 0.18 * envelope * short.MaxValue));
-        }
-        ms.Position = 0;
-        return ms;
     }
 }

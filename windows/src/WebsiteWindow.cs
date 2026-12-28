@@ -53,7 +53,6 @@ public sealed class WebsiteWindow : Window
         {
             // Mostly a missing WebView2 runtime, which only Windows 11 always has.
             App.LogError(e);
-            store.Say("Couldn't show the admin page in a window, so it was opened in the browser.", true);
             App.OpenUrl(home.AbsoluteUri);
             Close();
         }
