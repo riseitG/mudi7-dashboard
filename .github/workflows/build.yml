@@ -25,6 +25,8 @@ jobs:
           if-no-files-found: error
 
   macos:
+    # Off for now, because a missing macOS runner on GitHub fails the whole build. Still runs when started by hand.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
