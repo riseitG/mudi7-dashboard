@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
@@ -11,43 +12,52 @@ namespace MudiTray;
 /// <summary>The router's own admin page in a normal window, signed in with the saved password.</summary>
 public sealed class WebsiteWindow : Window
 {
-    readonly RouterStore store;
+    readonly Settings settings;
     readonly WebView2 web = new();
     readonly Uri home;
-    bool signingIn, closed;
+    bool rejected, closed;
     DateTime lastSignIn;
 
-    public WebsiteWindow(RouterStore store)
+    /// <summary>The first sign-in failed, with the reason. Later failures are left to the page's own login form.</summary>
+    public event Action<string>? SignInFailed;
+
+    public WebsiteWindow(Settings settings)
     {
-        this.store = store;
-        home = HomeOf(store);
+        this.settings = settings;
+        home = new(GLClient.BaseUrl(settings.Host) + "/");
         Title = "Mudi admin page";
         Width = 1200;
         Height = 800;
         MinWidth = 400;
         MinHeight = 300;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Content = web;
+        Content = new TextBlock { Text = "Connecting to the Mudi…", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         Loaded += async (_, _) => await Start();
         Closed += (_, _) => { closed = true; web.Dispose(); };
     }
 
-    static Uri HomeOf(RouterStore store) => new(GLClient.BaseUrl(store.Settings.Host) + "/");
-
-    /// <summary>False once the router address was changed in the settings.</summary>
-    public bool IsCurrent => home == HomeOf(store);
-
     async Task Start()
     {
+        string session;
+        try { session = await NewSession(); }
+        catch (Exception e)
+        {
+            if (e is not GLException) App.LogError(e);
+            if (!closed) SignInFailed?.Invoke(e.Message);
+            return;
+        }
+        if (closed) return;
         try
         {
+            // Added only now, and visible: WebView2 gives the page no size if it starts while hidden.
+            Content = web;
             // Without a folder of its own, WebView2 would write next to the exe.
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MudiTray", "WebView2");
             await web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, data));
             if (closed) return;
             web.CoreWebView2.NewWindowRequested += OnNewWindow;
             web.CoreWebView2.SourceChanged += async (_, _) => await OnSourceChanged();
-            await SignIn();
+            OpenPage(session);
         }
         catch (Exception e) when (!closed)
         {
@@ -59,37 +69,34 @@ public sealed class WebsiteWindow : Window
         catch (Exception e) { App.LogError(e); }
     }
 
-    /// <summary>The page keeps its session in a cookie. Without one it shows its own login form.</summary>
-    async Task SignIn()
+    Task<string> NewSession()
     {
-        if (signingIn) return;
-        signingIn = true;
-        try
-        {
-            lastSignIn = DateTime.UtcNow;
-            string? session = null;
-            try { session = await store.NewWebsiteSession(); }
-            catch (GLException) { /* the page itself shows what is wrong */ }
-            if (closed) return;
-            if (session != null)
-            {
-                var cookies = web.CoreWebView2.CookieManager;
-                cookies.AddOrUpdateCookie(cookies.CreateCookie("Admin-Token", session, home.Host, "/"));
-            }
-            web.CoreWebView2.Navigate(home.AbsoluteUri);
-        }
-        finally { signingIn = false; }
+        lastSignIn = DateTime.UtcNow;
+        return new GLClient(settings.Host, settings.Username, Credentials.Password).Login();
+    }
+
+    /// <summary>The page keeps its session in a cookie. Without one it shows its own login form.</summary>
+    void OpenPage(string session)
+    {
+        var cookies = web.CoreWebView2.CookieManager;
+        cookies.AddOrUpdateCookie(cookies.CreateCookie("Admin-Token", session, home.Host, "/"));
+        web.CoreWebView2.Navigate(home.AbsoluteUri);
     }
 
     /// <summary>Signs in again when the session has expired, for example while the PC was asleep.</summary>
     async Task OnSourceChanged()
     {
-        if (closed || signingIn || !Uri.TryCreate(web.CoreWebView2.Source, UriKind.Absolute, out var at)) return;
+        if (closed || !Uri.TryCreate(web.CoreWebView2.Source, UriKind.Absolute, out var at)) return;
         if (at.Host != home.Host || !at.Fragment.StartsWith("#/login")) return;
         // Don't loop if the router rejects the new session, too.
-        if (!store.CanSignIn || (DateTime.UtcNow - lastSignIn).TotalSeconds < 30) return;
-        try { await SignIn(); }
-        catch (Exception e) { App.LogError(e); }
+        if (rejected || (DateTime.UtcNow - lastSignIn).TotalSeconds < 30) return;
+        try
+        {
+            var session = await NewSession();
+            if (!closed) OpenPage(session);
+        }
+        // A wrong password must not hammer the router: it locks logins after repeated failures.
+        catch (GLException e) { rejected = e.Kind == GLErrorKind.BadLogin; }
     }
 
     /// <summary>Links to other sites belong in the browser; the router's own pages open in a second window.</summary>
@@ -106,7 +113,7 @@ public sealed class WebsiteWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        if (store.Settings.WebsiteWindow is not { Length: 5 } s) return;
+        if (settings.WebsiteWindow is not { Length: 5 } s) return;
         // Windows itself moves the window back onto a screen if its monitor is gone.
         var p = new Placement { Length = Marshal.SizeOf<Placement>(), Show = s[4] == 1 ? 3 : 1, Left = s[0], Top = s[1], Right = s[2], Bottom = s[3] };
         SetWindowPlacement(new WindowInteropHelper(this).Handle, ref p);
@@ -117,8 +124,8 @@ public sealed class WebsiteWindow : Window
         var p = new Placement { Length = Marshal.SizeOf<Placement>() };
         if (GetWindowPlacement(new WindowInteropHelper(this).Handle, ref p))
         {
-            store.Settings.WebsiteWindow = [p.Left, p.Top, p.Right, p.Bottom, WindowState == WindowState.Maximized ? 1 : 0];
-            store.Settings.Save();
+            settings.WebsiteWindow = [p.Left, p.Top, p.Right, p.Bottom, WindowState == WindowState.Maximized ? 1 : 0];
+            settings.Save();
         }
         base.OnClosing(e);
     }
