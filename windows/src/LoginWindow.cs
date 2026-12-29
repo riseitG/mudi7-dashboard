@@ -9,7 +9,7 @@ namespace MudiTray;
 public sealed class LoginWindow : Window
 {
     readonly Settings settings;
-    readonly TextBox host, user;
+    readonly TextBox host;
     readonly PasswordBox password = new();
     readonly TextBlock error = new() { TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xE0, 0x50, 0x50)) };
 
@@ -26,12 +26,10 @@ public sealed class LoginWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         host = new() { Text = settings.Host };
-        user = new() { Text = settings.Username };
         var connect = new Button { Content = "Connect", IsDefault = true, Margin = new(0, 16, 0, 0) };
         connect.Click += (_, _) => Save();
         var panel = new StackPanel { Margin = new(20, 8, 20, 20) };
         Add("Address", host);
-        Add("Username", user);
         Add("Password", password);
         panel.Children.Add(new TextBlock
         {
@@ -61,13 +59,11 @@ public sealed class LoginWindow : Window
 
     void Save()
     {
-        var address = host.Text.Trim();
-        if (!GLClient.IsValidHost(address)) { ShowError("That address isn't valid."); return; }
+        if (Settings.ParseAddress(host.Text) is null) { ShowError("That address isn't valid."); return; }
         if (password.Password == "" && Credentials.Password == "") { ShowError("Enter the Mudi's admin password."); return; }
-        try { if (password.Password != "") Credentials.Save(user.Text.Trim(), password.Password); }
+        try { if (password.Password != "") Credentials.Save(password.Password); }
         catch (System.ComponentModel.Win32Exception e) { ShowError("Couldn't save the password: " + e.Message); return; }
-        settings.Host = address;
-        settings.Username = user.Text.Trim();
+        settings.Host = host.Text.Trim();
         settings.Save();
         Saved?.Invoke();
     }

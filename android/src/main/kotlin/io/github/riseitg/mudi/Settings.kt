@@ -1,9 +1,12 @@
 package io.github.riseitg.mudi
 
 import android.content.Context
+import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import java.net.URI
+import java.net.URISyntaxException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -16,7 +19,9 @@ class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     val host: String get() = prefs.getString("host", null) ?: "192.168.8.1"
-    val user: String get() = prefs.getString("user", null) ?: "root"
+
+    /** The admin page. */
+    val home: Uri get() = parseAddress(host) ?: Uri.parse("http://192.168.8.1/")
 
     /** Empty if none is saved. */
     val password: String
@@ -33,8 +38,8 @@ class Settings(context: Context) {
         }
 
     /** An empty password keeps the saved one. */
-    fun save(host: String, user: String, password: String) {
-        val edit = prefs.edit().putString("host", host).putString("user", user)
+    fun save(host: String, password: String) {
+        val edit = prefs.edit().putString("host", host)
         if (password.isNotEmpty()) {
             val cipher = Cipher.getInstance(CIPHER)
             cipher.init(Cipher.ENCRYPT_MODE, key())
@@ -53,10 +58,21 @@ class Settings(context: Context) {
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE).apply { init(spec) }.generateKey()
     }
 
-    private companion object {
-        const val STORE = "AndroidKeyStore"
-        const val ALIAS = "password"
-        const val CIPHER = "AES/GCM/NoPadding"
-        const val IV_SIZE = 12
+    companion object {
+        private const val STORE = "AndroidKeyStore"
+        private const val ALIAS = "password"
+        private const val CIPHER = "AES/GCM/NoPadding"
+        private const val IV_SIZE = 12
+
+        /** Accepts "10.2.0.1", "mudi.lan:8080" or a full http(s) address; null for anything else. */
+        fun parseAddress(text: String): Uri? {
+            val uri = try {
+                URI(if ("://" in text) text.trim() else "http://" + text.trim())
+            } catch (_: URISyntaxException) {
+                return null
+            }
+            if (uri.host.isNullOrEmpty() || uri.scheme !in listOf("http", "https")) return null
+            return Uri.parse("${uri.scheme}://${uri.rawAuthority}/")
+        }
     }
 }

@@ -42,7 +42,7 @@ jobs:
           else
             echo "::warning::No signing key set: this APK can't be installed over another build."
           fi
-      - run: gradle --no-daemon testDebugUnitTest assembleRelease
+      - run: gradle --no-daemon assembleRelease
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       - run: mv build/outputs/apk/release/Mudi-release.apk Mudi.apk

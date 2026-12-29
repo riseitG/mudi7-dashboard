@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.IO;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -15,16 +17,16 @@ public sealed class WebsiteWindow : Window
     readonly Settings settings;
     readonly WebView2 web = new();
     readonly Uri home;
-    bool rejected, closed;
+    bool signingIn, closed;
     DateTime lastSignIn;
 
-    /// <summary>The first sign-in failed, with the reason. Later failures are left to the page's own login form.</summary>
+    /// <summary>The router can't be reached or did not accept the password. Carries the text for the user.</summary>
     public event Action<string>? SignInFailed;
 
     public WebsiteWindow(Settings settings)
     {
         this.settings = settings;
-        home = new(GLClient.BaseUrl(settings.Host) + "/");
+        home = settings.Home;
         Title = "Mudi admin page";
         Width = 1200;
         Height = 800;
@@ -38,12 +40,9 @@ public sealed class WebsiteWindow : Window
 
     async Task Start()
     {
-        string session;
-        try { session = await NewSession(); }
-        catch (Exception e)
+        if (!await Reachable())
         {
-            if (e is not GLException) App.LogError(e);
-            if (!closed) SignInFailed?.Invoke(e.Message);
+            if (!closed) SignInFailed?.Invoke($"No answer from {home.Authority}. Is this PC connected to the Mudi?");
             return;
         }
         if (closed) return;
@@ -56,8 +55,8 @@ public sealed class WebsiteWindow : Window
             await web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, data));
             if (closed) return;
             web.CoreWebView2.NewWindowRequested += OnNewWindow;
-            web.CoreWebView2.SourceChanged += async (_, _) => await OnSourceChanged();
-            OpenPage(session);
+            web.CoreWebView2.SourceChanged += async (_, _) => await SignIn();
+            web.CoreWebView2.Navigate(home.AbsoluteUri);
         }
         catch (Exception e) when (!closed)
         {
@@ -69,34 +68,56 @@ public sealed class WebsiteWindow : Window
         catch (Exception e) { App.LogError(e); }
     }
 
-    Task<string> NewSession()
+    async Task<bool> Reachable()
     {
-        lastSignIn = DateTime.UtcNow;
-        return new GLClient(settings.Host, settings.Username, Credentials.Password).Login();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        using var tcp = new TcpClient();
+        try { await tcp.ConnectAsync(home.DnsSafeHost, home.Port, limit.Token); return true; }
+        catch (Exception e) when (e is SocketException or OperationCanceledException) { return false; }
     }
 
-    /// <summary>The page keeps its session in a cookie. Without one it shows its own login form.</summary>
-    void OpenPage(string session)
-    {
-        var cookies = web.CoreWebView2.CookieManager;
-        cookies.AddOrUpdateCookie(cookies.CreateCookie("Admin-Token", session, home.Host, "/"));
-        web.CoreWebView2.Navigate(home.AbsoluteUri);
-    }
+    // ---- Signing in ----
 
-    /// <summary>Signs in again when the session has expired, for example while the PC was asleep.</summary>
-    async Task OnSourceChanged()
+    bool AtLogin => !closed && Uri.TryCreate(web.CoreWebView2.Source, UriKind.Absolute, out var at)
+        && at.Authority == home.Authority && at.Fragment.StartsWith("#/login");
+
+    /// <summary>Fills in the page's login form. False while the form isn't there yet.</summary>
+    const string FillForm = """
+        (password => {
+            const fields = document.querySelectorAll('input[type=password]');
+            const button = document.querySelector('.login-btn button');
+            if (fields.length !== 1 || !button) return false;
+            fields[0].value = password;
+            fields[0].dispatchEvent(new Event('input', { bubbles: true }));
+            setTimeout(() => button.click(), 100);
+            return true;
+        })
+        """;
+
+    /// <summary>Runs when the page shows its login form: at the start, and whenever the session has expired.</summary>
+    async Task SignIn()
     {
-        if (closed || !Uri.TryCreate(web.CoreWebView2.Source, UriKind.Absolute, out var at)) return;
-        if (at.Host != home.Host || !at.Fragment.StartsWith("#/login")) return;
-        // Don't loop if the router rejects the new session, too.
-        if (rejected || (DateTime.UtcNow - lastSignIn).TotalSeconds < 30) return;
+        // Straight back at the form after signing in: leave it to the user instead of looping.
+        if (signingIn || !AtLogin || (DateTime.UtcNow - lastSignIn).TotalSeconds < 30) return;
+        signingIn = true;
         try
         {
-            var session = await NewSession();
-            if (!closed) OpenPage(session);
+            var script = $"{FillForm}({JsonSerializer.Serialize(Credentials.Password)})";
+            var filled = false;
+            for (var i = 0; i < 40 && AtLogin && !filled; i++)
+            {
+                filled = await web.CoreWebView2.ExecuteScriptAsync(script) == "true";
+                if (!filled) await Task.Delay(250);
+            }
+            // Without the form, for example after a firmware update, the user can still sign in on the page.
+            if (!filled) return;
+            lastSignIn = DateTime.UtcNow;
+            for (var i = 0; i < 32 && AtLogin; i++) await Task.Delay(250);
+            // Only one try: the router blocks logins for a while after several wrong passwords.
+            if (AtLogin) SignInFailed?.Invoke("The router did not accept the password.");
         }
-        // A wrong password must not hammer the router: it locks logins after repeated failures.
-        catch (GLException e) { rejected = e.Kind == GLErrorKind.BadLogin; }
+        catch (Exception e) { App.LogError(e); }
+        finally { signingIn = false; }
     }
 
     /// <summary>Links to other sites belong in the browser; the router's own pages open in a second window.</summary>

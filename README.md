@@ -25,13 +25,4 @@ To build it yourself, run `gradle assembleRelease` in `android/`; this needs Gra
 
 Android only installs an update if it is signed with the same key as the installed app. The build takes that key from two repository secrets: `ANDROID_KEYSTORE_BASE64` (a PKCS#12 file with the alias `mudi`) and `ANDROID_KEYSTORE_PASSWORD`. Without them, every build gets a throwaway key.
 
-## Credits
-
-Based on [MudiBar](https://github.com/avidan/mudi-bar) by Avidan Ross, which lists its API sources:
-[kevinherzig/MudiModem](https://github.com/kevinherzig/MudiModem),
-[metril/ha-glinet](https://github.com/metril/ha-glinet),
-[decarvalhoe/glinet-e5800-toolkit](https://github.com/decarvalhoe/glinet-e5800-toolkit),
-[HarvsG/gli4py](https://github.com/HarvsG/gli4py).
-Not affiliated with GL.iNet.
-
-MIT. See [LICENSE](LICENSE).
+Not affiliated with GL.iNet. MIT. See [LICENSE](LICENSE).
