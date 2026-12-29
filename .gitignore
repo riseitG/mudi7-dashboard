@@ -2,6 +2,7 @@ build/
 bin/
 obj/
 .vs/
+.vscode/
 *.user
 .gradle/
 local.properties
