@@ -24,6 +24,21 @@ jobs:
           path: build/MudiTray.exe
           if-no-files-found: error
 
+  macos:
+    # Only when started by hand, because a missing macOS runner on GitHub fails the whole build.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./macos/build.sh
+      # A zip keeps the executable bit, which artifacts would lose.
+      - run: ditto -c -k --keepParent build/Mudi.app Mudi-macos.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          path: Mudi-macos.zip
+          archive: false   # already a zip
+          if-no-files-found: error
+
   android:
     runs-on: ubuntu-latest
     defaults:
