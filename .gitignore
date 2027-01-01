@@ -7,3 +7,4 @@ obj/
 .gradle/
 local.properties
 *.p12
+.DS_Store
